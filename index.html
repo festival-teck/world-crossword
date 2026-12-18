@@ -3478,6 +3478,19 @@ function nextCellInWord(word, r, c, step){
   }
 }
 
+// Japanese answers mix hiragana (りんご) and katakana (サッカー, アメリカ),
+// while the help pages tell players to type everything in hiragana. So
+// for the comparison only, katakana is folded to hiragana on both sides
+// (U+30A1-U+30F6 -> U+3041-U+3096); "ー" is shared and stays as is.
+function foldKana(ch){
+  return ch.replace(/[\u30A1-\u30F6]/g, k => String.fromCharCode(k.charCodeAt(0) - 0x60));
+}
+function sameCellChar(typed, answer){
+  const a = answer.toUpperCase();
+  if(typed === a) return true;
+  return currentLang === "ja" && foldKana(typed) === foldKana(a);
+}
+
 function checkAnswers(){
   const { grid, rows, cols } = puzzle;
   let allFilled = true, allCorrect = true;
@@ -3489,7 +3502,7 @@ function checkAnswers(){
       const cellDiv = input.closest(".cell");
       cellDiv.classList.remove("correct","wrong");
       if(!input.value){ allFilled = false; continue; }
-      if(input.value === letter.toUpperCase()){
+      if(sameCellChar(input.value, letter)){
         cellDiv.classList.add("correct");
       } else {
         cellDiv.classList.add("wrong");
