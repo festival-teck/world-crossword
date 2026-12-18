@@ -3263,6 +3263,13 @@ function findWordAt(r, c, preferDir){
 }
 
 function onCellFocus(r, c){
+  // Moving to another cell always starts from a clean input state. A kana
+  // composition left over from the previous cell (for example after the
+  // settle timer advanced mid-composition, or after switching the IME
+  // between full-width and half-width) used to keep isComposing stuck at
+  // true, so every later half-width keystroke was ignored and the cell
+  // never advanced.
+  resetCompositionState();
   // A focus that lands on a different cell than the last click means the
   // click-to-toggle streak (see onCellClick) no longer applies to that
   // earlier cell, so a later click straight back onto it is treated as a
@@ -3328,10 +3335,31 @@ function focusWord(word, r, c){
     if(input) input.closest(".cell").classList.add("active-word");
   }
   const li = document.querySelector(`.clues li[data-number="${word.number}"][data-dir="${word.dir}"]`);
-  if(li){ li.classList.add("active"); li.scrollIntoView({block:"nearest"}); }
+  if(li){ li.classList.add("active"); scrollClueIntoList(li); }
   updateActiveClueBar(word);
   if(typeof r === "number" && typeof c === "number" && inputs[r][c] && document.activeElement !== inputs[r][c]){
     inputs[r][c].focus();
+  }
+}
+
+// Brings the active clue into view without moving the page itself.
+// - Below 720px (phones) the active clue bar above the grid already shows
+//   the clue, so nothing is scrolled.
+// - From 720px up the clue column is its own scroll box (.clues), so only
+//   that box is scrolled. scrollIntoView() was used before, but it also
+//   scrolls every ancestor, which pulled the whole page down to the clue
+//   list on every cell tap.
+const CLUE_PANEL_MQ = window.matchMedia("(min-width: 720px)");
+function scrollClueIntoList(li){
+  if(!CLUE_PANEL_MQ.matches) return;
+  const box = li.closest(".clues");
+  if(!box) return;
+  const boxRect = box.getBoundingClientRect();
+  const liRect = li.getBoundingClientRect();
+  if(liRect.top < boxRect.top){
+    box.scrollTop -= (boxRect.top - liRect.top);
+  } else if(liRect.bottom > boxRect.bottom){
+    box.scrollTop += (liRect.bottom - boxRect.bottom);
   }
 }
 
@@ -3371,7 +3399,15 @@ function onCompositionStart(){
 function onCompositionEnd(e){
   isComposing = false;
   clearTimeout(compositionSettleTimer);
-  commitCellValue(e.target);
+  // compositionend can arrive late, on a cell the user has already left
+  // (the settle timer below may have advanced focus). In that case only
+  // tidy that cell's value; don't move focus away from where the user is.
+  commitCellValue(e.target, e.target === document.activeElement);
+}
+
+function resetCompositionState(){
+  isComposing = false;
+  clearTimeout(compositionSettleTimer);
 }
 
 // Each cell only ever holds one character, so as soon as a kana/hangul
@@ -3393,10 +3429,18 @@ function onCompositionUpdate(e){
   }, 400);
 }
 
-function commitCellValue(input){
-  input.value = input.value.slice(-1).toUpperCase();
+// English cells accept full-width Latin letters (Ａ, ａ) by converting them
+// to half-width (A). NFKC does exactly that mapping for the Latin range;
+// it is applied to English only so Japanese/Korean input is untouched.
+function normalizeCellChar(ch){
+  if(currentLang === "en") ch = ch.normalize("NFKC");
+  return ch.toUpperCase();
+}
+
+function commitCellValue(input, advance = true){
+  input.value = normalizeCellChar(input.value.slice(-1));
   input.closest(".cell").classList.remove("correct", "wrong");
-  if(input.value && activeWord){
+  if(advance && input.value && activeWord){
     const r = Number(input.dataset.r), c = Number(input.dataset.c);
     const next = nextCellInWord(activeWord, r, c, 1);
     if(next) next.focus();
