@@ -3674,6 +3674,24 @@ if(footerYearEl) footerYearEl.textContent = new Date().getFullYear();
 --------------------------------------------------------- */
 showView("home");
 
+// Optional URL parameters, so other pages can link straight to a topic:
+//   /?topic=fruits          -> the topic is preselected; the visitor still
+//                              picks a language and difficulty as usual
+//   /?topic=fruits&lang=ja  -> also picks the language and opens the
+//                              difficulty choice directly
+// Unknown or disabled values are ignored. A topic not offered in the
+// chosen language (e.g. sports in Korean) falls back to the first
+// available one, the same as switching languages by hand. The canonical
+// URL stays "/", so these links don't create separate pages for search.
+(function applyUrlParams(){
+  let q;
+  try { q = new URLSearchParams(window.location.search); } catch(_) { return; }
+  const topic = q.get("topic");
+  if(topic && TOPICS.some(t => t.id === topic && t.enabled)) currentTopic = topic;
+  const lang = q.get("lang");
+  if(lang && Object.prototype.hasOwnProperty.call(LANG_NATIVE, lang)) selectLanguage(lang);
+})();
+
 })();
 </script>
 </body>
